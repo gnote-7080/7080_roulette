@@ -1,5 +1,11 @@
+// Set the public HTTPS origin of server.py to enable public monthly draw history.
 // Leave blank on GitHub Pages to store draws in each visitor's browser.
 window.ROULETTE_API = "";
+
+// Paste the Firebase web app config here to enable shared records on Pages.
+window.ROULETTE_FIREBASE = null;
+// Firebase Auth sign-in identifier. The administrator types only the password.
+window.ROULETTE_ADMIN_EMAIL = "";
 
 // Edit the six songs for each month here, then upload config.js to GitHub.
 window.ROULETTE_MONTHLY_SONGS = {

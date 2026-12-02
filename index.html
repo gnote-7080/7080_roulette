@@ -10,7 +10,7 @@
   <script src="app.js" defer></script>
 </head>
 <body>
-  <header class="bar"><a href="./"><span class="mark">♫</span> 7080 기타동호회</a><button id="admin" class="quiet">관리자</button></header>
+  <header class="bar"><a href="./"><span class="mark">♫</span> 7080 기타동호회</a><button id="admin" class="quiet" disabled>관리자</button></header>
   <main>
     <section class="intro">
       <p id="month" class="month"></p>
@@ -31,7 +31,8 @@
       <aside>
         <section class="panel"><h2>이달의 6곡</h2><p id="sample" hidden>시연용 예시 곡</p><ol id="songs"></ol></section>
         <section class="panel records">
-          <div class="tabs"><button id="mine" class="quiet" aria-pressed="true">내 추첨 순서</button><button id="everyone" class="quiet" aria-pressed="false">전체 회원 이력</button></div>
+          <div class="tabs"><button id="mine" class="quiet" aria-pressed="true" disabled>내 추첨 순서</button><button id="everyone" class="quiet" aria-pressed="false" disabled>전체 회원 이력</button></div>
+          <p id="history-visibility" hidden></p>
           <label id="period-label" hidden>조회 월 <select id="period"></select></label>
           <div id="history"></div>
         </section>
@@ -41,6 +42,7 @@
   <dialog id="editor">
     <form id="edit-form">
       <h2>이달의 곡 수정</h2>
+      <label id="edit-month-label" hidden>등록할 월<input type="month" id="edit-month"></label>
       <label>관리자 비밀번호<input type="password" id="password" required autocomplete="current-password"></label>
       <div id="fields"></div>
       <p id="editor-status" role="status"></p>

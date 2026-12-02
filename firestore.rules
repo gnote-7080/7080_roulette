@@ -1,0 +1,60 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function admin() {
+      return signedIn() && get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.enabled == true;
+    }
+
+    function validSong(song) {
+      return song is map && song.keys().hasOnly(['title', 'artist', 'url'])
+        && song.title is string && song.title.size() > 0 && song.title.size() <= 60
+        && song.artist is string && song.artist.size() <= 60
+        && song.url is string && song.url.size() <= 500
+        && song.url.matches('https://((www[.]|m[.])?youtube[.]com|youtu[.]be)/[^ ]+');
+    }
+
+    match /months/{month} {
+      allow read: if true;
+      allow create, update: if admin() && month.matches('[0-9]{4}-(0[1-9]|1[0-2])')
+        && request.resource.data.keys().hasOnly(['songs'])
+        && request.resource.data.songs is list && request.resource.data.songs.size() == 6
+        && request.resource.data.songs.toSet().size() == 6
+        && validSong(request.resource.data.songs[0]) && validSong(request.resource.data.songs[1])
+        && validSong(request.resource.data.songs[2]) && validSong(request.resource.data.songs[3])
+        && validSong(request.resource.data.songs[4]) && validSong(request.resource.data.songs[5]);
+
+      match /members/{member} {
+        function appendDraw(beforeRecords, beforeSlots) {
+          let data = request.resource.data;
+          let count = beforeRecords.size();
+          let record = data.records[count];
+          let song = get(/databases/$(database)/documents/months/$(month)).data.songs[record.slot];
+          return count < 6 && record.slot is int && record.slot >= 0 && record.slot < 6
+            && !(record.slot in beforeSlots) && record.order == count + 1
+            && record.keys().hasOnly(['title', 'artist', 'url', 'slot', 'order', 'request'])
+            && record.request is string && record.request.size() > 0 && record.request.size() <= 64
+            && record.title == song.title && record.artist == song.artist && record.url == song.url
+            && data.records == beforeRecords.concat([record])
+            && data.slots == beforeSlots.concat([record.slot]);
+        }
+
+        allow read: if true;
+        allow create: if signedIn() && member.matches('[a-f0-9]{64}')
+          && request.resource.data.keys().hasOnly(['owner', 'nickname', 'key', 'slots', 'records'])
+          && request.resource.data.owner == request.auth.uid
+          && request.resource.data.nickname is string && request.resource.data.nickname.size() > 0
+          && request.resource.data.nickname.size() <= 24
+          && request.resource.data.key is string && request.resource.data.key.size() > 0
+          && request.resource.data.key.size() <= 48
+          && appendDraw([], []);
+        allow update: if signedIn() && resource.data.owner == request.auth.uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['slots', 'records'])
+          && appendDraw(resource.data.records, resource.data.slots);
+      }
+    }
+  }
+}

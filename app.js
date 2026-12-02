@@ -1,6 +1,9 @@
 const $ = (id) => document.getElementById(id);
 const apiOrigin = (window.ROULETTE_API || "").trim().replace(/\/+$/, "");
-const browserOnly = !apiOrigin && location.hostname.endsWith(".github.io");
+const firebaseEnabled = Boolean(window.ROULETTE_FIREBASE?.projectId);
+const browserOnly = !firebaseEnabled && !apiOrigin && location.hostname.endsWith(".github.io");
+let firebaseModule;
+const firebaseBackend = () => firebaseModule ||= import("./firebase-backend.js");
 const colors = ["#973f30", "#91612c", "#42645a", "#774852", "#3c536c", "#806036"];
 const canvas = $("wheel");
 const ctx = canvas.getContext("2d");
@@ -58,6 +61,7 @@ function youtubeVideoId(value) {
 }
 
 async function api(path, body) {
+  if (firebaseEnabled) return (await firebaseBackend()).firebaseApi(path, body);
   if (browserOnly) return browserApi(path, body);
   const options = body ? {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body)
@@ -188,10 +192,17 @@ function renderHistory() {
   const personal = memberRecords(state.records);
   const current = memberRecords(state.currentRecords);
   $("count").textContent = current.length + " / 6곡 추첨";
-  $("spin").disabled = busy || current.length >= 6;
+  $("spin").disabled = busy || current.length >= 6 || (firebaseEnabled && state.sample);
   $("mine").setAttribute("aria-pressed", String(!all));
   $("everyone").setAttribute("aria-pressed", String(all));
   $("period-label").hidden = !all;
+  const visibility = $("history-visibility");
+  if (visibility) {
+    visibility.hidden = false;
+    visibility.textContent = browserOnly
+      ? "추첨 기록은 이 브라우저에만 저장됩니다."
+      : "카페 닉네임과 추첨 결과는 이 페이지를 방문한 누구나 볼 수 있습니다.";
+  }
   const groups = new Map();
   for (const row of all ? state.records : personal) {
     if (!groups.has(row.key)) groups.set(row.key, []);
@@ -216,6 +227,7 @@ async function load(period = all ? $("period").value : "") {
   for (const id of ["mine", "everyone", "admin"]) $(id).disabled = busy;
   $("month").textContent = monthLabel(state.month);
   $("sample").hidden = !state.sample;
+  if (firebaseEnabled) $("sample").textContent = "예시 곡입니다. 관리자가 이달의 6곡을 등록하면 추첨할 수 있습니다.";
   $("period").replaceChildren();
   for (const month of state.months) element("option", monthLabel(month), $("period")).value = month;
   $("period").value = state.period;
@@ -331,11 +343,9 @@ $("sound").onclick = () => {
 $("mine").onclick = () => { all = false; load("").catch(showError); };
 $("everyone").onclick = () => { all = true; load("").catch(showError); };
 $("period").onchange = () => load().catch(showError);
-$("admin").onclick = () => {
-  if (!state) return;
-  $("editor-status").textContent = "";
+function editorFields(songs) {
   $("fields").replaceChildren();
-  state.songs.forEach((song, index) => {
+  songs.forEach((song, index) => {
     const box = element("fieldset", "", $("fields"));
     element("legend", (index + 1) + "번 곡", box);
     for (const [key, label, max] of [["title", "곡명", 60], ["artist", "가수", 60], ["url", "유튜브 주소", 500]]) {
@@ -347,7 +357,40 @@ $("admin").onclick = () => {
       input.value = song[key];
     }
   });
+}
+
+$("admin").onclick = () => {
+  if (browserOnly) {
+    $("status").textContent = "관리자 편집을 사용하려면 Firebase 프로젝트를 먼저 연결해 주세요.";
+    $("status").scrollIntoView({block: "nearest"});
+    return;
+  }
+  if (!state) return;
+  $("editor-status").textContent = "";
+  $("edit-month-label").hidden = !firebaseEnabled;
+  $("edit-month").required = firebaseEnabled;
+  $("edit-month").value = state.month;
+  editorFields(firebaseEnabled && state.sample ? emptySongs() : state.songs);
   $("editor").showModal();
+};
+
+function emptySongs() {
+  return Array.from({length: 6}, () => ({title: "", artist: "", url: ""}));
+}
+
+$("edit-month").onchange = async () => {
+  const month = $("edit-month").value;
+  if (!month) return;
+  $("fields").replaceChildren();
+  $("editor-status").textContent = "곡 목록 불러오는 중…";
+  try {
+    const songs = await (await firebaseBackend()).monthSongs(month);
+    if ($("edit-month").value !== month || !$("editor").open) return;
+    editorFields(songs || emptySongs());
+    $("editor-status").textContent = "";
+  } catch (error) {
+    if ($("edit-month").value === month) $("editor-status").textContent = error.message;
+  }
 };
 $("close").onclick = () => $("editor").close();
 $("editor").addEventListener("close", () => { $("password").value = ""; });
@@ -359,10 +402,12 @@ $("edit-form").addEventListener("submit", async (event) => {
   try {
     const songs = Array.from($("fields").children, (box) =>
       Object.fromEntries(Array.from(box.querySelectorAll("input"), (input) => [input.name, input.value])));
-    await api("songs", {month: state.month, password: $("password").value, songs});
+    if (songs.length !== 6) throw new Error("곡 목록을 불러온 뒤 다시 저장해 주세요.");
+    await api("songs", {month: firebaseEnabled ? $("edit-month").value : state.month,
+      password: $("password").value, songs});
     await load();
     $("editor").close();
-    $("status").textContent = "이달의 곡 목록을 저장했습니다.";
+    $("status").textContent = "곡 목록을 저장했습니다.";
   } catch (error) {
     $("editor-status").textContent = error.message;
   } finally {
@@ -373,9 +418,21 @@ $("edit-form").addEventListener("submit", async (event) => {
 drawWheel();
 setSound();
 if (browserOnly) {
-  $("admin").hidden = true;
+  $("admin").disabled = false;
   $("everyone").hidden = true;
-  $("history").insertAdjacentElement("beforebegin",
-    element("p", "추첨 기록은 이 브라우저에만 저장됩니다.", document.createDocumentFragment()));
+} else {
+  let refreshing = false;
+  setInterval(async () => {
+    if (!state || !all || busy || refreshing || document.hidden || $("editor").open) return;
+    if ($("history").contains(document.activeElement) || document.activeElement === $("period")) return;
+    refreshing = true;
+    try {
+      await load();
+    } catch {
+      // Keep the last loaded history visible during a temporary connection failure.
+    } finally {
+      refreshing = false;
+    }
+  }, 15000);
 }
 load().catch(showError);
