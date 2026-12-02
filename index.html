@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#211712">
+  <title>이달의 연주곡 | 7080 기타동호회</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="config.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header class="bar"><a href="./"><span class="mark">♫</span> 7080 기타동호회</a><button id="admin" class="quiet">관리자</button></header>
+  <main>
+    <section class="intro">
+      <p id="month" class="month"></p>
+      <h1>이달의 <em>연주곡</em></h1>
+      <p>룰렛을 돌려 다음에 연주할 곡을 골라보세요.</p>
+    </section>
+    <div class="layout">
+      <section class="stage" aria-label="선곡 룰렛">
+        <div class="turntable"><div class="pointer"></div><canvas id="wheel" width="840" height="840" aria-label="여섯 곡이 표시된 선곡 룰렛"></canvas></div>
+        <form id="draw-form">
+          <label for="nickname">카페 닉네임</label>
+          <input id="nickname" maxlength="24" required autocomplete="nickname" placeholder="카페에서 쓰는 닉네임">
+          <button id="spin" class="primary" disabled>룰렛 돌리기</button>
+        </form>
+        <div class="stage-meta"><span id="count">0 / 6곡 추첨</span><button id="sound" class="quiet" aria-pressed="true">효과음 켜짐</button></div>
+        <p id="status" role="status" aria-live="polite"></p>
+      </section>
+      <aside>
+        <section class="panel"><h2>이달의 6곡</h2><p id="sample" hidden>시연용 예시 곡</p><ol id="songs"></ol></section>
+        <section class="panel records">
+          <div class="tabs"><button id="mine" class="quiet" aria-pressed="true">내 추첨 순서</button><button id="everyone" class="quiet" aria-pressed="false">전체 회원 이력</button></div>
+          <label id="period-label" hidden>조회 월 <select id="period"></select></label>
+          <div id="history"></div>
+        </section>
+      </aside>
+    </div>
+  </main>
+  <dialog id="editor">
+    <form id="edit-form">
+      <h2>이달의 곡 수정</h2>
+      <label>관리자 비밀번호<input type="password" id="password" required autocomplete="current-password"></label>
+      <div id="fields"></div>
+      <p id="editor-status" role="status"></p>
+      <div class="actions"><button type="button" id="close" class="quiet">닫기</button><button class="primary">저장</button></div>
+    </form>
+  </dialog>
+</body>
+</html>
