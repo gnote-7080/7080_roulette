@@ -1,4 +1,6 @@
 const $ = (id) => document.getElementById(id);
+const apiOrigin = (window.ROULETTE_API || "").trim().replace(/\/+$/, "");
+const browserOnly = !apiOrigin && location.hostname.endsWith(".github.io");
 const colors = ["#973f30", "#91612c", "#42645a", "#774852", "#3c536c", "#806036"];
 const canvas = $("wheel");
 const ctx = canvas.getContext("2d");
@@ -56,10 +58,16 @@ function youtubeVideoId(value) {
 }
 
 async function api(path, body) {
+  if (browserOnly) return browserApi(path, body);
   const options = body ? {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body)
   } : {};
-  const response = await fetch(window.ROULETTE_API + "/api/" + path, options);
+  let response;
+  try {
+    response = await fetch(apiOrigin + "/api/" + path, options);
+  } catch {
+    throw new Error("공용 기록 서버에 연결할 수 없습니다. 잠시 후 다시 시도해 주세요.");
+  }
   if (!response.headers.get("content-type")?.includes("application/json")) {
     throw new Error("공용 기록 서버에 연결할 수 없습니다.");
   }
@@ -70,6 +78,37 @@ async function api(path, body) {
     throw error;
   }
   return data;
+}
+
+function browserApi(path, body) {
+  const month = new Intl.DateTimeFormat("sv-SE", {
+    timeZone: "Asia/Seoul", year: "numeric", month: "2-digit"
+  }).format(new Date());
+  const configured = window.ROULETTE_MONTHLY_SONGS[month];
+  const sample = configured?.length !== 6;
+  const songs = sample ? window.ROULETTE_EXAMPLE_SONGS : configured;
+  const storageKey = "7080-draws-" + month + (sample ? "-sample" : "");
+  const records = JSON.parse(localStorage.getItem(storageKey) || "[]");
+  if (!body) return {month, period: month, months: [month], songs, sample, records, currentRecords: records};
+  if (path !== "draw" || body.month !== month) {
+    throw new Error("월이 바뀌었습니다. 페이지를 새로고침해 주세요.");
+  }
+  const nickname = body.nickname;
+  const key = nickname.toLowerCase();
+  const previous = records.filter((record) => record.key === key);
+  const replay = previous.find((record) => record.request === body.request);
+  if (replay) return {slot: replay.slot, order: replay.order, song: replay, songs};
+  const played = new Set(previous.map((record) => JSON.stringify([record.title, record.artist])));
+  const available = songs.map((song, slot) => ({song, slot})).filter(({song}) =>
+    !played.has(JSON.stringify([song.title, song.artist])));
+  if (previous.length >= 6 || !available.length) {
+    throw new Error("이미 이달의 여섯 곡을 모두 추첨했습니다.");
+  }
+  const {song, slot} = available[Math.floor(Math.random() * available.length)];
+  const order = previous.length + 1;
+  records.push({...song, nickname, key, slot, order, request: body.request});
+  localStorage.setItem(storageKey, JSON.stringify(records));
+  return {slot, order, song, songs};
 }
 
 function drawWheel(songs = state?.songs || []) {
@@ -174,6 +213,7 @@ async function load(period = all ? $("period").value : "") {
   const next = await api("state" + (period ? "?month=" + encodeURIComponent(period) : ""));
   if (version !== loadVersion) return;
   state = next;
+  for (const id of ["mine", "everyone", "admin"]) $(id).disabled = busy;
   $("month").textContent = monthLabel(state.month);
   $("sample").hidden = !state.sample;
   $("period").replaceChildren();
@@ -332,4 +372,10 @@ $("edit-form").addEventListener("submit", async (event) => {
 
 drawWheel();
 setSound();
+if (browserOnly) {
+  $("admin").hidden = true;
+  $("everyone").hidden = true;
+  $("history").insertAdjacentElement("beforebegin",
+    element("p", "추첨 기록은 이 브라우저에만 저장됩니다.", document.createDocumentFragment()));
+}
 load().catch(showError);
